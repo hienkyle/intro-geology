@@ -187,6 +187,34 @@
   window.addEventListener('scroll',highlight,{passive:true});window.addEventListener('resize',highlight);highlight();
 
 
+  // Language switch keeps the reading position. The two language pages share their element ids,
+  // so the link carries the nearest id above the reading line plus how far past it the reader is
+  // (as a fraction of the way to the next id), and the other page scrolls back to that point.
+  function navOff(){return (window.innerWidth<=900?toc.offsetHeight:0)+16}
+  function marks(){return [].slice.call(document.querySelectorAll('main [id]')).filter(function(el){return !el.closest('svg')&&el.getClientRects().length})}
+  function docTop(el){return el.getBoundingClientRect().top+window.scrollY}
+  var langLinks=[].slice.call(document.querySelectorAll('a[hreflang]'));
+  function stamp(a){
+    var base=a.getAttribute('href').split(/[?#]/)[0];
+    if(window.scrollY<40){a.setAttribute('href',base);return}
+    var y=window.scrollY+navOff(),ms=marks(),i=-1;
+    ms.forEach(function(el,k){if(docTop(el)<=y)i=k});
+    if(i<0){a.setAttribute('href',base);return}
+    var t=docTop(ms[i]),n=i+1<ms.length?docTop(ms[i+1]):document.documentElement.scrollHeight,f=n>t?(y-t)/(n-t):0;
+    a.setAttribute('href',base+'?at='+encodeURIComponent(ms[i].id)+'~'+Math.max(0,Math.min(1,f)).toFixed(3));
+  }
+  langLinks.forEach(function(a){['pointerdown','focus','click'].forEach(function(ev){a.addEventListener(ev,function(){stamp(a)})})});
+  var atM=/[?&]at=([^&#]+)/.exec(location.search);
+  if(atM){
+    try{history.scrollRestoration='manual'}catch(e){}
+    var parts=decodeURIComponent(atM[1]).split('~'),atId=parts[0],atF=parseFloat(parts[1])||0;
+    var goTo=function(){var el=document.getElementById(atId);if(!el)return;var ms=marks(),k=ms.indexOf(el),t=docTop(el),
+      n=k>=0&&k+1<ms.length?docTop(ms[k+1]):document.documentElement.scrollHeight;window.scrollTo({top:Math.max(0,t+atF*(n-t)-navOff()),left:0,behavior:'instant'})};
+    goTo();window.addEventListener('load',function(){goTo();setTimeout(goTo,120)});
+    try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+  }
+
+
   // Photo fallback when a textbook image can't load
   document.querySelectorAll('figure img').forEach(function(img){
     function fail(){var d=document.createElement('div');d.className='img-fallback';d.innerHTML='<span>'+T.imgFail+'</span><a href="'+img.src+'" target="_blank" rel="noopener">'+T.imgOpen+'</a>';img.replaceWith(d)}
